@@ -271,12 +271,15 @@
     display:block;
     border-radius:2px;
   }
-  /* optional crop: ENTRIES media item can set cropTop / cropBottom (percent
-     of original height) plus ratio (natural w/h), via aspect-ratio + cover */
-  .media-item--photo.media-item--cropped{overflow:hidden;}
+  /* optional crop: an ENTRIES image can set cropTop / cropBottom / cropLeft /
+     cropRight (percent of the original trimmed off that edge) plus ratio
+     (natural width/height). The wrapper gets the cropped shape and the image
+     is scaled up and shifted inside it, so only the display changes. */
+  .media-item--photo.media-item--cropped{position:relative;overflow:hidden;}
   .media-item--photo.media-item--cropped img{
-    height:100%;
-    object-fit:cover;
+    position:absolute;
+    max-width:none;
+    object-fit:fill;
   }
   /* Shown only if the image fails to load (e.g. blocked network in a
      preview sandbox) so there's still a visible placeholder box instead
@@ -451,7 +454,7 @@ const ENTRIES = [
     { type: "image", src: "https://lh3.googleusercontent.com/d/10Atmd6759Ohz7J_FaD0irYS4074kJlqX=s0", cropTop: 19, ratio: 1080 / 720 },
     { type: "embed", src: "https://www.youtube.com/embed/LjCKmuYWtE4" },
     { type: "embed", src: "https://www.youtube.com/embed/puKKlhoGtC0" },
-    { type: "image", src: "https://lh3.googleusercontent.com/d/1ArtFk5mzxucU82y_VjmtRwpqoQdV7Mqf=s0", cropTop: 13, cropBottom: 11, ratio: 2304 / 1582 },
+    { type: "image", src: "https://lh3.googleusercontent.com/d/1fZJC-CpZ-dMmBMQWGYPaTISt6jpNRfzx=s1600" },
     { type: "embed", src: "https://www.youtube.com/embed/HvkNKcDx-XU" },
     { type: "image", src: "https://lh3.googleusercontent.com/d/1CmPgjIw0dgwvfLw46tjiP1y2cxjtRoiN=s1600" },
     { type: "image", src: "https://lh3.googleusercontent.com/d/1OrVF4IB2pXx8cvZpOODW9adD5e4OGdNs=s0", cropTop: 6, cropBottom: 25, ratio: 1707 / 960 },
@@ -553,14 +556,26 @@ function buildMediaEl(m){
     const img = document.createElement("img");
     img.src = m.src;
     img.alt = m.alt || "";
-    if (m.ratio && (m.cropTop || m.cropBottom)) {
-      // m.ratio = natural width/height of the source; cropTop / cropBottom =
-      // % of the original height trimmed off that edge. Visible height is
-      // (1 - top - bottom) of the original, anchored so the right slice shows.
+    if (m.ratio && (m.cropTop || m.cropBottom || m.cropLeft || m.cropRight)) {
+      // m.ratio = natural width/height of the source; each crop value = % of
+      // the original trimmed off that edge. The image is scaled up inside the
+      // wrapper and shifted so only the kept region shows.
       const t = (m.cropTop || 0) / 100, b = (m.cropBottom || 0) / 100;
+      const l = (m.cropLeft || 0) / 100, r = (m.cropRight || 0) / 100;
+      const vw = 1 - l - r, vh = 1 - t - b;
       wrap.classList.add("media-item--cropped");
-      wrap.style.aspectRatio = String(m.ratio / (1 - t - b));
-      img.style.objectPosition = "center " + (t / (t + b) * 100) + "%";
+      wrap.style.aspectRatio = String(m.ratio * vw / vh);
+      img.style.width = (100 / vw) + "%";
+      img.style.height = (100 / vh) + "%";
+      img.style.left = (-l / vw * 100) + "%";
+      img.style.top = (-t / vh * 100) + "%";
+    }
+    if (m.ratio) {
+      // the shape this image is actually DISPLAYED at (after any crop); rows
+      // use it (see equalizeRow) so cropped and uncropped images line up
+      const dw = 1 - (m.cropLeft || 0) / 100 - (m.cropRight || 0) / 100;
+      const dh = 1 - (m.cropTop || 0) / 100 - (m.cropBottom || 0) / 100;
+      wrap.dataset.displayRatio = String(m.ratio * dw / dh);
     }
     img.onerror = () => {
       // Image couldn't load (blocked network, dead link, etc) — fall back
@@ -765,6 +780,9 @@ function renderLog(){
               entries.forEach((item, i) => {
                 const img = item.querySelector("img");
                 if (!img) { ratios[i] = 16 / 9; apply(); return; } // video/embed box is a fixed 16:9
+                // cropped images declare the shape they are displayed at
+                const shown = parseFloat(item.dataset.displayRatio);
+                if (shown) { ratios[i] = shown; apply(); return; }
                 if (img.complete && img.naturalWidth) {
                   ratios[i] = img.naturalWidth / img.naturalHeight;
                   apply();
