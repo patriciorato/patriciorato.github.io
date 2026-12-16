@@ -826,11 +826,27 @@ function renderLog(){
               const imgs = items.map(el => el.querySelector("img")).filter(i => i && i.dataset.src);
               const startNormally = () => imgs.forEach(i => { i.src = i.dataset.src; });
               if (imgs.length < 2 || !window.fetch || !window.URL) { startNormally(); return; }
+
+              // While the real files download, show each one's still first
+              // frame (Google's "-rj" option returns a small JPEG of the
+              // first frame) so there's never an empty hole. Each preview is
+              // preloaded off-screen and only swapped in if it loads fine and
+              // the real file hasn't already taken over.
+              let started = false;
+              imgs.forEach(i => {
+                const previewUrl = i.dataset.src.replace(/=s\d+(-[a-z]+)?$/, "=w800-rj");
+                if (previewUrl === i.dataset.src) return;
+                const pre = new Image();
+                pre.onload = () => { if (!started && !i.getAttribute("src")) i.src = previewUrl; };
+                pre.src = previewUrl;
+              });
+
               Promise.all(imgs.map(i =>
                 fetch(i.dataset.src).then(r => { if (!r.ok) throw new Error("bad response"); return r.blob(); })
               )).then(blobs => {
+                started = true;
                 blobs.forEach((b, k) => { imgs[k].src = URL.createObjectURL(b); });
-              }).catch(startNormally);
+              }).catch(() => { started = true; startNormally(); });
             };
 
             // Sizes a row's items by their real aspect ratio instead of
