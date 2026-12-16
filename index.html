@@ -281,6 +281,16 @@
     max-width:none;
     object-fit:fill;
   }
+  /* "loop" media: a muted, autoplaying, looping <video> that behaves like a
+     GIF (no controls, no sound, no tap-to-play) but is a fraction of the size */
+  .media-item--loop{background:var(--media-bg);overflow:hidden;}
+  .media-item--loop video{
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    display:block;
+    pointer-events:none;
+  }
   /* Shown only if the image fails to load (e.g. blocked network in a
      preview sandbox) so there's still a visible placeholder box instead
      of nothing. Never shows on the real site once the photo loads fine. */
@@ -449,8 +459,8 @@ const ENTRIES = [
   { date: "Dec 2026", text: "2026 Spotify Wrapped", expand: { desc: "Spotify's annual global Wrapped campaign, celebrating the year in listening. This run introduces a first-ever hero film as its centerpiece; Wrapped Party, a new product experience; and Global Breakthrough Artist, a new accolade with KATSEYE as its inaugural winner.", media: [
     { type: "image", src: "https://lh3.googleusercontent.com/d/1B11y0Ab3hAu_tV9z5BJB-NjI0CfVd9my=s0", cropTop: 10, cropBottom: 14, ratio: 1920 / 1080 },
     [
-      { type: "image", src: "https://lh3.googleusercontent.com/d/17AziEWiMDiHamcFezgWKby1FajwY1hc7=s0", ratio: 1 },
-      { type: "image", src: "https://lh3.googleusercontent.com/d/1LWkZOatMz1-Ekml0tFel0I0MGkTnKumj=s0", ratio: 1 },
+      { type: "image", src: "https://lh3.googleusercontent.com/d/17OTH01Rw1GD8dyCjy08976jMozQr_IBG=s0", ratio: 1 },
+      { type: "image", src: "https://lh3.googleusercontent.com/d/1KjLv6wgDj6Ta77B_HExmR9vD80ufKgZe=s0", ratio: 1 },
     ],
     { type: "embed", src: "https://www.youtube.com/embed/vKt6yDotiLo" },
     { type: "embed", src: "https://www.youtube.com/embed/K3s3l3LMP68" },
@@ -579,6 +589,9 @@ function buildMediaEl(m){
       const dw = 1 - (m.cropLeft || 0) / 100 - (m.cropRight || 0) / 100;
       const dh = 1 - (m.cropTop || 0) / 100 - (m.cropBottom || 0) / 100;
       wrap.dataset.displayRatio = String(m.ratio * dw / dh);
+      // reserve the image's space right away so a slow-loading file (big GIF)
+      // doesn't leave a zero-height gap until its data arrives
+      wrap.style.aspectRatio = String(m.ratio * dw / dh);
     }
     img.onerror = () => {
       // Image couldn't load (blocked network, dead link, etc) — fall back
@@ -588,6 +601,32 @@ function buildMediaEl(m){
       wrap.textContent = "placeholder media";
     };
     wrap.appendChild(img);
+    return wrap;
+  }
+
+  // "loop" = GIF-style video: muted, autoplaying, looping, no controls.
+  // Use { type: "loop", src: "media/clip.mp4", ratio: 1 } (ratio = width/height).
+  if (typeof m === "object" && m.type === "loop") {
+    const wrap = document.createElement("div");
+    wrap.className = "media-item media-item--loop";
+    const ratio = m.ratio || 1;
+    wrap.style.aspectRatio = String(ratio);
+    wrap.dataset.displayRatio = String(ratio);
+    const v = document.createElement("video");
+    v.src = m.src;
+    v.muted = true;
+    v.defaultMuted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.controls = false;
+    v.setAttribute("muted", "");
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "");
+    v.setAttribute("disablepictureinpicture", "");
+    v.dataset.loop = "1";
+    v.preload = "auto";
+    wrap.appendChild(v);
     return wrap;
   }
 
@@ -781,11 +820,11 @@ function renderLog(){
               };
 
               entries.forEach((item, i) => {
-                const img = item.querySelector("img");
-                if (!img) { ratios[i] = 16 / 9; apply(); return; } // video/embed box is a fixed 16:9
-                // cropped images declare the shape they are displayed at
+                // cropped images and loop videos declare the shape they display at
                 const shown = parseFloat(item.dataset.displayRatio);
                 if (shown) { ratios[i] = shown; apply(); return; }
+                const img = item.querySelector("img");
+                if (!img) { ratios[i] = 16 / 9; apply(); return; } // video/embed box is a fixed 16:9
                 if (img.complete && img.naturalWidth) {
                   ratios[i] = img.naturalWidth / img.naturalHeight;
                   apply();
@@ -842,6 +881,11 @@ function renderLog(){
           // from scratch, so reopening always starts the video over.
           inner.querySelectorAll("iframe").forEach(f => {
             if (!f.getAttribute("src") && f.dataset.src) f.setAttribute("src", f.dataset.src);
+          });
+          // GIF-style loops were paused/rewound on close; start them again
+          inner.querySelectorAll("video[data-loop]").forEach(v => {
+            const pr = v.play();
+            if (pr && pr.catch) pr.catch(() => {});
           });
         } else {
           // Closing: clip immediately (before the transition starts) so
