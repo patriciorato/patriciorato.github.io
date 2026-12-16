@@ -575,14 +575,15 @@ const ENTRIES = [
   { date: "Aug 2018", text: "The Academy of Motion Picture Arts and Sciences: Gold Rising", expand: { desc: "Completed the Academy's Gold Rising, a development program that pairs participants with film industry leaders and Academy member mentors. Read&nbsp;more <a href=\"https://www.oscars.org/news/academy-gold-enters-second-year-22-entertainment-industry-partners\" target=\"_blank\" rel=\"noopener\">here</a>.", media: { type: "image", src: "https://lh3.googleusercontent.com/d/1VYHKKynrappEY68Fap6zNHf-IqUgiqH1=s0" } } },
 ];
 
-function buildMediaEl(m){
+function buildMediaEl(m, opts){
   // Images render as plain <img> tags at their natural size — no forced
   // box shape, no letterboxing, no viewer chrome (zoom controls etc).
   if (typeof m === "object" && m.type === "image") {
     const wrap = document.createElement("div");
     wrap.className = "media-item media-item--photo";
     const img = document.createElement("img");
-    img.src = m.src;
+    // opts.defer = hold the download until a row can start all its images together
+    if (opts && opts.defer) img.dataset.src = m.src; else img.src = m.src;
     img.alt = m.alt || "";
     if (m.ratio && (m.cropTop || m.cropBottom || m.cropLeft || m.cropRight)) {
       // m.ratio = natural width/height of the source; each crop value = % of
@@ -814,6 +815,24 @@ function renderLog(){
               tag.addEventListener("error", recalc);
             };
 
+            // GIFs in the same row should start at the same moment. Normally each
+            // one starts animating the instant ITS OWN download finishes, so a
+            // faster-loading GIF is already mid-loop when the slower one begins.
+            // Instead: download every image in the row first (the boxes stay
+            // blank, space already reserved), then hand them all to their <img>
+            // tags in the same tick so they begin together. If the download
+            // approach fails for any reason, fall back to normal loading.
+            const syncRowImages = (items) => {
+              const imgs = items.map(el => el.querySelector("img")).filter(i => i && i.dataset.src);
+              const startNormally = () => imgs.forEach(i => { i.src = i.dataset.src; });
+              if (imgs.length < 2 || !window.fetch || !window.URL) { startNormally(); return; }
+              Promise.all(imgs.map(i =>
+                fetch(i.dataset.src).then(r => { if (!r.ok) throw new Error("bad response"); return r.blob(); })
+              )).then(blobs => {
+                blobs.forEach((b, k) => { imgs[k].src = URL.createObjectURL(b); });
+              }).catch(startNormally);
+            };
+
             // Sizes a row's items by their real aspect ratio instead of
             // splitting the width evenly — so a square photo and a 4:5
             // photo end up the SAME HEIGHT (no cropping, no gap under the
@@ -861,7 +880,7 @@ function renderLog(){
               let rowLastEl = null;
               const rowItems = [];
               m.forEach(sub => {
-                const subEl = buildMediaEl(sub);
+                const subEl = buildMediaEl(sub, { defer: true });
                 mediaRow.appendChild(subEl);
                 attachRecalc(subEl);
                 rowItems.push(subEl);
@@ -869,6 +888,7 @@ function renderLog(){
               });
               inner.appendChild(mediaRow);
               equalizeRow(mediaRow, rowItems);
+              syncRowImages(rowItems);
               lastEl = rowLastEl;
               return;
             }
