@@ -506,7 +506,7 @@ const ENTRIES = [
       { type: "image", src: "https://lh3.googleusercontent.com/d/1kDdGNknfW9eZi3XsqC5ErB2vVKsGv1Ok=s0", ratio: 1 },
     ],
     { type: "image", src: "https://lh3.googleusercontent.com/d/1YBTZM80CAwTMPnaaNGjHtvm0pt4nTnIq=s0" },
-    { type: "image", src: "https://lh3.googleusercontent.com/d/1lz53ip2_eyBTf-_YIrdmvbXrAEBNDNH6=s0" },
+    { type: "image", src: "https://lh3.googleusercontent.com/d/1lz53ip2_eyBTf-_YIrdmvbXrAEBNDNH6=s0", ratio: 720 / 405, big: true },
     { type: "embed", src: "https://www.youtube.com/embed/zh-eENOPDi0" },
     [
       { type: "image", src: "https://lh3.googleusercontent.com/d/1YbKCeRq_MjeSrDijSt5FMzO3iAI3pyko=s0", ratio: 840 / 1050 },
@@ -562,7 +562,7 @@ const ENTRIES = [
       { type: "image", src: "https://lh3.googleusercontent.com/d/1PWBvtWnqXL8uGwVoyXZxX5VRshD5AH5e=s0", ratio: 1 },
       { type: "image", src: "https://lh3.googleusercontent.com/d/1FYDcnoZ686dTbD0lRVQ6xoeMRrs9PcPR=s0", ratio: 1 },
     ],
-    { type: "image", src: "https://lh3.googleusercontent.com/d/1wz8dNVl_jYZyNa0VqyVXi0TzbhOQNSno=s0" },
+    { type: "image", src: "https://lh3.googleusercontent.com/d/1rfvrwXM1CwqagcaZtVLRRD6ThFtRGgSc=s0", ratio: 720 / 405, big: true },
   ] } },
   { date: "Aug 2024", text: "Sabrina Carpenter Short n' Sweet", expand: { desc: "Spotify's album-launch campaign for Sabrina Carpenter's Short n' Sweet, complete with a listening party fan activation hosted by Sabrina. Read&nbsp;more <a href=\"https://www.vogue.com/article/sabrina-carpenter-short-n-sweet-interview\" target=\"_blank\" rel=\"noopener\">here</a>.", media: [
     { type: "image", src: "https://lh3.googleusercontent.com/d/1NfQe8tfiJPMAU9zt-mGmjH1PM99qS32p=s0" },
@@ -608,6 +608,17 @@ function buildMediaEl(m, opts){
       // reserve the image's space right away so a slow-loading file (big GIF)
       // doesn't leave a zero-height gap until its data arrives
       wrap.style.aspectRatio = String(m.ratio * dw / dh);
+    }
+    if (m.big && m.ratio && !(m.cropTop || m.cropBottom || m.cropLeft || m.cropRight)) {
+      // very large file (big GIF): paint its small still first frame behind
+      // the <img> so the spot never looks empty while the real file streams in
+      const still = m.src.replace(/=s\d+(-[a-z]+)?$/, "=w800-rj");
+      if (still !== m.src) {
+        wrap.style.backgroundImage = 'url("' + still + '")';
+        wrap.style.backgroundSize = "cover";
+        wrap.style.backgroundPosition = "center";
+        wrap.style.backgroundColor = "var(--media-bg)";
+      }
     }
     img.onerror = () => {
       // Image couldn't load (blocked network, dead link, etc) — fall back
